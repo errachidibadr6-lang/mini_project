@@ -24,7 +24,7 @@ class Sports:
     def charger(self):
         """Charge le CSV puis reconstruit une liste d'objets Activity."""
         try:
-             
+
             df = pd.read_csv(self.fichier, dtype=str, keep_default_na=False)
         except FileNotFoundError:
             ##### Premier lancement : on commence avec une liste vide.
@@ -40,8 +40,11 @@ class Sports:
         for index, row in df.iterrows():
             try:
                 act = Activity(
-                    row["id"], row["sport"], row["date"],
-                    row["duration_minutes"], row["distance_km"],
+                    row["id"],
+                    row["sport"],
+                    row["date"],
+                    row["duration_minutes"],
+                    row["distance_km"],
                 )
                 if act.id in ids:
                     raise ValueError("Identifiant deja utilise.")
@@ -57,7 +60,7 @@ class Sports:
         for act in acts:
             rows.append(act.en_dict())
         df = pd.DataFrame(rows, columns=self.COLS)
-        
+
         temp = self.fichier.with_suffix(".csv.tmp")
         try:
             with open(temp, "w", encoding="utf-8", newline="") as file:
@@ -117,9 +120,13 @@ class Sports:
     def statistiques(self):
         """NumPy calcule les statistiques sur le tableau des durees."""
         if not self.acts:
+
             return None
+
         df = self.tableau()
+
         durees = np.array(df["duration_minutes"], dtype=float)
+
         return {
             "count": len(durees),
             "total_minutes": float(np.sum(durees)),
@@ -131,64 +138,96 @@ class Sports:
 
     def bilan_semaine(self):
         """Somme des durees par semaine, du lundi au dimanche."""
+
         df = self.tableau()
+
         if df.empty:
+
             return pd.Series(dtype=float)
+
         dates = pd.to_datetime(df["date"], format="%Y-%m-%d")
+
         df["week"] = dates.dt.to_period("W-SUN").dt.start_time
+
         bilan = df.groupby("week")["duration_minutes"].sum().sort_index()
-        ### On affiche aussi les semaines sans activite entre la premiere et la derniere.
+
+        # On affiche aussi les semaines sans activite entre la premiere et la derniere.
+
         semaines = pd.date_range(bilan.index.min(), bilan.index.max(), freq="W-MON")
+
         return bilan.reindex(semaines, fill_value=0)
 
     def graphiques(self, dossier):
-        """Cree trois graphiques avec plot, bar et hist."""
+
         if not self.acts:
             return []
+
         dossier = Path(dossier)
         dossier.mkdir(parents=True, exist_ok=True)
         df = self.tableau()
         fichiers = []
 
+        # Premier graphique : duree par semaine
         bilan = self.bilan_semaine()
         fig, ax = plt.subplots(figsize=(9, 5))
+
         ax.plot(bilan.index, bilan.values, marker="o", color="royalblue")
         ax.set_title("Duree des activites par semaine")
         ax.set_xlabel("Debut de semaine (lundi)")
         ax.set_ylabel("Duree totale (minutes)")
+
         step = max(1, (len(bilan) + 7) // 8)
         ax.set_xticks(bilan.index[::step])
         ax.set_ylim(bottom=0)
         ax.grid(alpha=0.25)
+
         fig.autofmt_xdate()
         fig.tight_layout()
+
         path = dossier / "duree_par_semaine.png"
         fig.savefig(path, dpi=150)
         plt.close(fig)
         fichiers.append(path)
 
+        # Deuxieme graphique : duree par sport
         par_sport = df.groupby("sport")["duration_minutes"].sum()
         fig, ax = plt.subplots(figsize=(9, 5))
+
         ax.bar(par_sport.index, par_sport.values, color="seagreen")
         ax.set_title("Temps consacre a chaque sport")
         ax.set_xlabel("Sport")
         ax.set_ylabel("Duree totale (minutes)")
         ax.tick_params(axis="x", labelrotation=30)
+
         fig.tight_layout()
+
         path = dossier / "duree_par_sport.png"
         fig.savefig(path, dpi=150)
         plt.close(fig)
         fichiers.append(path)
 
-        fig, ax = plt.subplots(figsize=(9, 5))
-        ax.hist(df["duration_minutes"], bins="auto", color="darkorange", edgecolor="white")
-        ax.set_title("Repartition des durees des seances")
-        ax.set_xlabel("Duree d'une seance (minutes)")
-        ax.set_ylabel("Nombre de seances")
-        ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True))
+        # Troisieme graphique : duree de chaque seance
+        noms = []
+        for index, row in df.iterrows():
+            noms.append(f"{row['sport']}\n#{row['id']}")
+
+        fig, ax = plt.subplots(figsize=(10, 5))
+        pos = range(len(df))
+
+        barres = ax.bar(pos, df["duration_minutes"], color="darkorange")
+        ax.bar_label(barres, fmt="%g min", padding=4)
+        ax.set_xticks(pos, noms, rotation=30, ha="right")
+        ax.margins(y=0.2)
+
+        ax.set_title("Duree de chaque seance")
+        ax.set_xlabel("Sport et identifiant de la seance")
+        ax.set_ylabel("Duree (minutes)")
+
         fig.tight_layout()
+
         path = dossier / "repartition_durees.png"
         fig.savefig(path, dpi=150)
         plt.close(fig)
         fichiers.append(path)
+
         return fichiers
